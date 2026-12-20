@@ -1,0 +1,17 @@
+{
+  "decoding": "greedy",
+  "story_characters": 96,
+  "answer_characters": 8,
+  "scoring": "First word, case-insensitive, followed by a space or punctuation within 8 new characters. One point for the correct English number word, zero otherwise.",
+  "stories": ["The red kite was", "Mary put a red apple", "Ava found a little boat"],
+  "questions": [
+    {"prompt": "Tom has three apples. He gives Mary one. Tom has ", "expected": "two"},
+    {"prompt": "Ben has three apples. He gives Ava one. Ben has ", "expected": "two"},
+    {"prompt": "Tom has four apples. He gives Mary one. Tom has ", "expected": "three"},
+    {"prompt": "Ben has four apples. He gives Ava one. Ben has ", "expected": "three"},
+    {"prompt": "Tom had three apples and gave one to Mary. Tom kept ", "expected": "two"},
+    {"prompt": "Ben had three apples and gave one to Ava. Ben kept ", "expected": "two"},
+    {"prompt": "Tom had four apples and gave one to Mary. Tom kept ", "expected": "three"},
+    {"prompt": "Ben had four apples and gave one to Ava. Ben kept ", "expected": "three"}
+  ]
+}

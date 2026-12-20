@@ -1,0 +1,69 @@
+{
+  "step": 950,
+  "stories": [
+    {
+      "prompt": "The red kite was",
+      "continuation": " as and the aindd the the bo the raithe a aindd the bo the wa to the wa the bo the to the the bo"
+    },
+    {
+      "prompt": "Mary put a red apple",
+      "continuation": " the and tof the the the bor the tilla tithe wa the to the to to the bo the the to to the to til"
+    },
+    {
+      "prompt": "Ava found a little boat",
+      "continuation": " or or on athe athe a athe a the ailllll was as the as the bis andeeeeee the be the be the the t"
+    }
+  ],
+  "answers": [
+    {
+      "prompt": "Tom has three apples. He gives Mary one. Tom has ",
+      "expected": "two",
+      "answer": "can the ",
+      "score": 0
+    },
+    {
+      "prompt": "Ben has three apples. He gives Ava one. Ben has ",
+      "expected": "two",
+      "answer": "the the ",
+      "score": 0
+    },
+    {
+      "prompt": "Tom has four apples. He gives Mary one. Tom has ",
+      "expected": "three",
+      "answer": "the the ",
+      "score": 0
+    },
+    {
+      "prompt": "Ben has four apples. He gives Ava one. Ben has ",
+      "expected": "three",
+      "answer": "the the ",
+      "score": 0
+    },
+    {
+      "prompt": "Tom had three apples and gave one to Mary. Tom kept ",
+      "expected": "two",
+      "answer": "the the ",
+      "score": 0
+    },
+    {
+      "prompt": "Ben had three apples and gave one to Ava. Ben kept ",
+      "expected": "two",
+      "answer": "the the ",
+      "score": 0
+    },
+    {
+      "prompt": "Tom had four apples and gave one to Mary. Tom kept ",
+      "expected": "three",
+      "answer": "the bom ",
+      "score": 0
+    },
+    {
+      "prompt": "Ben had four apples and gave one to Ava. Ben kept ",
+      "expected": "three",
+      "answer": "the the ",
+      "score": 0
+    }
+  ],
+  "total": 0,
+  "possible": 8
+}

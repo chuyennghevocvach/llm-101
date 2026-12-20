@@ -1,0 +1,12 @@
+Sam has five apples. He gives Bea two. Bea gives one back. How many does Sam have after each move?
+Expected: three then four
+Answer             Last only   Both    Advantage (both)
+three then four            1      1        +1.73
+two then four              1      0        -0.58
+three then five            0      0        -0.58
+three                      0      0        -0.58
+Character limit and visible text
+ 5  'three'
+13  'three then fo'
+14  'three then fou'
+15  'three then four'

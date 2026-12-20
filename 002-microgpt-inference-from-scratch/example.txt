@@ -1,0 +1,24 @@
+Characters in prompt: 33
+Proposed continuation
+33 ' ' 98.834002%
+34 'T' 45.264547%
+35 'o' 95.368505%
+36 'm' 87.503159%
+Probability of ' Tom': 37.333032%
+After the space
+2 'M' 46.032881%
+3 'T' 45.264547%
+Greedy choices
+33 ' '
+34 'M'
+35 'i'
+36 'a'
+37 ' '
+38 's'
+39 't'
+40 'o'
+41 'o'
+42 'd'
+43 '.'
+44 <end>
+Greedy: The red kite was stuck in a tree. Mia stood.

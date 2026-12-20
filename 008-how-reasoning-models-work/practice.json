@@ -1,0 +1,18 @@
+[
+  {
+    "prompt": "five apples. give two. get one back. counts. ",
+    "answer": "three then four"
+  },
+  {
+    "prompt": "seven apples. give three. get one back. counts. ",
+    "answer": "four then five"
+  },
+  {
+    "prompt": "six apples. give two. how many are left. ",
+    "answer": "four"
+  },
+  {
+    "prompt": "four apples. get one. how many now. ",
+    "answer": "five"
+  }
+]

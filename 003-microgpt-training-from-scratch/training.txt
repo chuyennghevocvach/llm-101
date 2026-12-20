@@ -1,0 +1,20 @@
+1216 parameters in 9 matrices
+Epoch  0  mean loss 2.947077
+Initial period weight -0.021695868
+Row 32  ' '  p=0.05163331  loss=2.963588
+Row 33  'T'  p=0.04458239  loss=3.110416
+Row 41  '<end>'  p=0.05704533  loss=2.863909
+First story loss 2.959560
+Change -0.0001  first story loss 2.959560289494
+Change +0.0001  first story loss 2.959560458240
+Period gradient 0.000843723
+After step 1  period weight -0.041695631
+Row 32  ' '  p=0.06368499  loss=2.753806
+Row 33  'T'  p=0.04250751  loss=3.158074
+Row 41  '<end>'  p=0.07247436  loss=2.624522
+First story loss 2.740908
+Epoch  1  mean loss 2.373222
+Epoch 10  mean loss 0.278857
+Epoch 30  mean loss 0.058266
+120 updates
+Saved period weight -0.032330731

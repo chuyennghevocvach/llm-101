@@ -1,0 +1,9 @@
+{
+  "position": 31,
+  "target": "turn",
+  "alternative": "un",
+  "before_probability": 0.25,
+  "before_loss": 1.386294,
+  "after_probability": 0.599021,
+  "after_loss": 0.512459
+}

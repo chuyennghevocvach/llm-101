@@ -1,0 +1,6 @@
+{
+  "model": "counts.json",
+  "prompt": "ba",
+  "seed": 0,
+  "max_new_tokens": 10
+}

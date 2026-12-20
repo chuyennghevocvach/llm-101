@@ -1,0 +1,8 @@
+{
+  "question": "Sam has five apples. He gives Bea two. Bea gives one back. How many does Sam have after each move?",
+  "start": 5,
+  "given": 2,
+  "returned": 1,
+  "answers": ["three then four", "two then four", "three then five", "three"],
+  "budgets": [5, 13, 14, 15]
+}

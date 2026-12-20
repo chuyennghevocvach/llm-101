@@ -1,0 +1,6 @@
+{
+  "model": "model.json",
+  "prompt": "I was thirsty. I went to the kitchen to get a",
+  "decoding": "greedy",
+  "max_new_tokens": 4
+}

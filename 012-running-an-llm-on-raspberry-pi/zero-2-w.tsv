@@ -1,0 +1,2 @@
+board	model	threads	prompt_tokens	generated_tokens	setup_ms	prompt_processing_ms	ttft_ms	decode_tokens_per_second	peak_memory_mb	total_ms
+Raspberry Pi Zero 2 W	SmolLM2-135M-Instruct-Q4_K_M	4	57	200	431.578	42650.282	43084.618	1.216	151.122	206708.661

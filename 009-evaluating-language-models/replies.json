@@ -1,0 +1,16 @@
+{
+  "light": {
+    "intent": "schedule_device_action",
+    "arguments": {
+      "device_id": "garage_light",
+      "action": "off",
+      "delay_seconds": 300
+    }
+  },
+  "fan": {
+    "intent": "turn_on_device",
+    "arguments": {
+      "device_id": "bedroom_fan"
+    }
+  }
+}

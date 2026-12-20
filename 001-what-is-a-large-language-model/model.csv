@@ -1,0 +1,11 @@
+text_so_far,next_token,count
+I was thirsty. I went to the kitchen to get a," glass",3
+I was thirsty. I went to the kitchen to get a," bottle",1
+I was thirsty. I went to the kitchen to get a glass," of",3
+I was thirsty. I went to the kitchen to get a bottle," of",1
+I was thirsty. I went to the kitchen to get a glass of," water",2
+I was thirsty. I went to the kitchen to get a glass of," milk",1
+I was thirsty. I went to the kitchen to get a bottle of," water",1
+I was thirsty. I went to the kitchen to get a glass of water,.,2
+I was thirsty. I went to the kitchen to get a glass of milk,.,1
+I was thirsty. I went to the kitchen to get a bottle of water,.,1
