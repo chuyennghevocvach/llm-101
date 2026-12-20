@@ -1,7 +1,7 @@
 """MicroGPT for training, inspired by Andrej Karpathy's MicroGPT.
 
 Each Value stores a number and its local derivatives. For example, if the
-same period appears twice, both positions contribute to its embedding gradient.
+same letter appears twice, both positions contribute to its embedding gradient.
 """
 
 from __future__ import annotations
@@ -18,16 +18,17 @@ type Weights = dict[str, Matrix]
 
 
 def forward(ids: list[int], weights: Weights) -> Matrix:
-    """Row i predicts the next character using positions 0 through i."""
+    """Row i predicts the next token using positions 0 through i."""
     context = len(weights["position"])
     if not 1 <= len(ids) <= context:
-        raise ValueError(f"Expected 1 to {context} input characters.")
+        raise ValueError(f"Expected 1 to {context} input tokens.")
 
     keys: Matrix = []
     values: Matrix = []
     predictions: Matrix = []
     for position, token in enumerate(ids):
-        # The space after "tree." uses character 0 and position 33.
+        # Both m's in emma use the same Value objects in token row 12.
+        # The position rows differ, so the two inputs can get different slopes.
         start = add(weights["token"][token], weights["position"][position])
 
         # Attention reads a normalized copy. Add its update to the original.
@@ -45,7 +46,9 @@ def forward(ids: list[int], weights: Weights) -> Matrix:
 
 
 def attention(vector: Vector, weights: Weights, keys: Matrix, values: Matrix) -> Vector:
-    """Mix information from the current character and its predecessors."""
+    """Mix information from the current token and its predecessors."""
+    # At position 2 the visible tokens are start, e and m. Appending one
+    # key and value at a time keeps the next m out of this prediction.
     query = linear(weights["query"], vector)
     keys.append(linear(weights["key"], vector))
     values.append(linear(weights["value"], vector))
@@ -54,7 +57,8 @@ def attention(vector: Vector, weights: Weights, keys: Matrix, values: Matrix) ->
     scores = [dot(query, key) * scale for key in keys]
     shares = softmax(scores)
 
-    # For the last space, each column holds one number from each of 34 positions.
+    # Attention shares divide weight among visible input positions.
+    # The final softmax divides probability among 27 possible next tokens.
     columns = zip(*values, strict=True)
     mixture = [dot(shares, list(column)) for column in columns]
     return linear(weights["project"], mixture)
@@ -65,7 +69,7 @@ def add(left: Vector, right: Vector) -> Vector:
 
 
 def linear(matrix: Matrix, vector: Vector) -> Vector:
-    """One score per row. The output table gives 20 scores from 8 numbers."""
+    """One score per row. The output table gives 27 scores from 8 numbers."""
     return [dot(row, vector) for row in matrix]
 
 
@@ -95,7 +99,12 @@ def dot(left: Vector, right: Vector) -> Value:
 
 
 class Value:
-    """A number and the local derivatives needed to train the model."""
+    """A number with a record of how it was computed.
+
+    data is the result. Each (parent, slope) records how that result changes
+    with one input. During backward(), grad collects the effect on the loss
+    through every use of this number.
+    """
 
     data: float
     grad: float
@@ -130,7 +139,9 @@ class Value:
         return Value(max(0.0, self.data), (self, float(self.data > 0)))
 
     def loss(self) -> Value:
-        """Negative log probability of the character actually on the page."""
+        """Penalize a low probability for the actual next token, including stop."""
+        # If the target gets p, its penalty is -log(p) with slope -1/p.
+        # A small p makes the penalty more sensitive to the same change in p.
         return Value(-math.log(self.data), (self, -1.0 / self.data))
 
     def backward(self) -> None:
@@ -146,9 +157,13 @@ class Value:
                 order.append(node)
 
         visit(self)
+        # The loss changes one for one with itself. Visit each operation
+        # before its inputs so all paths have contributed when we reach them.
         self.grad = 1.0
         for node in reversed(order):
             for parent, slope in node.parents:
+                # The chain rule multiplies slopes along a path. += adds
+                # paths together, including both uses of the m embedding.
                 parent.grad += node.grad * slope
 
 
@@ -189,6 +204,7 @@ def save_model(folder: Path, alphabet: str, weights: Weights) -> None:
     tokenizer = {
         "type": "character",
         "token_to_id": {char: i for i, char in enumerate(alphabet)},
+        "bos_token_id": len(alphabet),
         "eos_token_id": len(alphabet),
     }
     folder.mkdir(exist_ok=True)
@@ -239,7 +255,7 @@ def load_model(folder: Path) -> tuple[str, Weights]:
 
 
 def read_alphabet(path: Path, size: int) -> str:
-    """Rebuild the alphabet in ID order. The last ID means stop."""
+    """Rebuild the alphabet in ID order. The last ID starts and ends a name."""
     tokenizer = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(tokenizer, dict) or tokenizer.get("type") != "character":
         raise ValueError("Expected a character tokenizer.")
@@ -249,6 +265,9 @@ def read_alphabet(path: Path, size: int) -> str:
     end = tokenizer.get("eos_token_id")
     if type(end) is not int or end != len(ids):
         raise ValueError("Expected the end marker after the last character.")
+
+    if type(tokenizer.get("bos_token_id")) is not int or tokenizer["bos_token_id"] != end:
+        raise ValueError("Expected one shared start and end marker.")
 
     alphabet = [""] * len(ids)
     for char, index in ids.items():

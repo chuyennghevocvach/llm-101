@@ -7,11 +7,11 @@ The 12 chapters build a language model in pure Python, move to PyTorch and follo
 | Chapter | Guide | Exercise |
 | --- | --- | --- |
 | 001 | [What Is a Large Language Model?](001-what-is-a-large-language-model/README.md) | Count continuations in four kitchen passages. |
-| 002 | [MicroGPT — Inference from Scratch](002-microgpt-inference-from-scratch/README.md) | Score a name and generate a red kite story. |
-| 003 | [MicroGPT — Training from Scratch](003-microgpt-training-from-scratch/README.md) | Reproduce the chapter 002 weights from four stories. |
+| 002 | [MicroGPT — Inference from Scratch](002-microgpt-inference-from-scratch/README.md) | Score `emma` and generate names with the Chapter 003 checkpoint. |
+| 003 | [MicroGPT — Training from Scratch](003-microgpt-training-from-scratch/README.md) | Train on Karpathy’s names.txt and generate names. |
 | 004 | [Understanding Self-Attention](004-understanding-self-attention/README.md) | Compare a bigram table with two attention heads. |
 
-Each chapter runs on its own. [Chapter 002’s MicroGPT](002-microgpt-inference-from-scratch/microgpt.py) uses ordinary numbers to make predictions. [Chapter 003’s MicroGPT](003-microgpt-training-from-scratch/microgpt.py) tracks gradients so it can learn from four stories. Both use the same checkpoint format. To compare the supplied model with one you train yourself, run these commands from the repository root.
+Each chapter runs on its own. [Chapter 002](002-microgpt-inference-from-scratch/README.md) includes the model from [Chapter 003’s default run](003-microgpt-training-from-scratch/training.txt). First use the supplied weights, then train from scratch on [Karpathy’s names dataset](003-microgpt-training-from-scratch/names.txt) and repeat inference with the new checkpoint. Run these commands from the repository root.
 
 ```sh
 python3.12 -B 002-microgpt-inference-from-scratch/inference.py
@@ -19,7 +19,7 @@ python3.12 -B 003-microgpt-training-from-scratch/train.py
 python3.12 -B 002-microgpt-inference-from-scratch/inference.py 003-microgpt-training-from-scratch/model
 ```
 
-Training replaces the three files in chapter 003’s `model/` directory. To check both chapters without replacing any local results, run their tests instead.
+Chapter 003 runs 1,000 updates by default. Add `--steps 32033` to train on every row. Both commands for training replace the three files in Chapter 003’s `model/` folder. To test both chapters without replacing local results, run the following commands.
 
 ```sh
 python3.12 -B -m unittest discover -s 002-microgpt-inference-from-scratch

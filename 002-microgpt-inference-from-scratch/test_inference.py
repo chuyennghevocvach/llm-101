@@ -4,16 +4,17 @@ import contextlib
 import copy
 import io
 import json
+import random
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
-from inference import MODEL_DIR, PROMPT, encode, generate, main, predict, score
+from inference import MODEL_DIR, encode, generate, main, predict, score
 from microgpt import forward, load_model
 
 
-class TestKite(unittest.TestCase):
+class TestNames(unittest.TestCase):
     def setUp(self) -> None:
         self.alphabet, self.w = load_model(MODEL_DIR)
         self.out = io.StringIO()
@@ -34,12 +35,17 @@ class TestKite(unittest.TestCase):
             alphabet, weights = load_model(folder)
             self.assertEqual(alphabet, self.alphabet)
             self.assertEqual(predict([1], weights), predict([1], self.w))
+            data["bos_token_id"] = 0
+            tokens.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "shared"):
+                load_model(folder)
+            data["bos_token_id"] = 26
             data["eos_token_id"] = 0
             tokens.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "end marker"):
                 load_model(folder)
             data["eos_token_id"] = len(self.alphabet)
-            data["token_to_id"]["T"] = data["token_to_id"]["M"]
+            data["token_to_id"]["e"] = data["token_to_id"]["m"]
             tokens.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Duplicate"):
                 load_model(folder)
@@ -59,78 +65,61 @@ class TestKite(unittest.TestCase):
                 load_model(folder)
 
     def test_causal_predictions(self) -> None:
-        """Later characters must never change an earlier prediction."""
-        stories = [
-            f"{PROMPT} {name} {verb}."
-            for name in ("Tom", "Mia")
-            for verb in ("ran", "stood")
-        ]
-        for story in stories + ["Mia ran.", "T" * 48]:
-            ids = encode(story, self.alphabet)
+        """One pass must agree with calling the model on each prefix."""
+        self.assertEqual(encode("", self.alphabet), [26])
+        self.assertEqual(encode("emma", self.alphabet), [26, 4, 12, 12, 0])
+        for name in ("emma", "emili", "maierl", "m" * 15):
+            ids = encode(name, self.alphabet)
             rows = forward(ids, self.w)
             self.assertEqual(len(rows), len(ids))
             for length, row in enumerate(rows, 1):
-                with self.subTest(story=story, length=length):
-                    actual = predict(ids[:length], self.w)
-                    self.assertEqual(len(actual), len(self.alphabet) + 1)
-                    self.assertAlmostEqual(sum(actual), 1.0, places=12)
-                    self.assertEqual(actual, row)
-
-    def test_fixed_weights(self) -> None:
-        """Scoring and generation must leave all the weights unchanged."""
-        before = copy.deepcopy(self.w)
-        score(PROMPT, " Tom", self.alphabet, self.w)
-        generate(PROMPT, self.alphabet, self.w)
-        self.assertEqual(self.w, before)
+                self.assertEqual(len(row), 27)
+                self.assertAlmostEqual(sum(row), 1.0, places=12)
+                self.assertEqual(row, predict(ids[:length], self.w))
 
     def test_article_predictions(self) -> None:
-        """Reproduce the article's extra comparisons beyond the printed trace."""
-        # Each suffix includes the exact spaces typed before the next prediction.
-        cases = [
-            ("The ", "r", "97.03%"),
-            (PROMPT + " M", "i", "98.13%"),
-            (PROMPT + " Tom ", "s", "49.99%"),
-            (PROMPT + " Tom ", "r", "46.79%"),
-            (PROMPT + " Mia ", "s", "49.06%"),
-            (PROMPT + " Mia ", "r", "47.69%"),
-            (PROMPT + " Mia stood.", None, "96.86%"),
-        ]
-        for prefix, char, expected in cases:
-            with self.subTest(prefix=prefix, char=char):
-                ids = encode(prefix, self.alphabet)
-                row = predict(ids, self.w)
-                target = len(self.alphabet) if char is None else self.alphabet.index(char)
-                self.assertEqual(f"{row[target]:.2%}", expected)
+        for prefix, token, expected in [
+            ("em", 8, "25.07%"), ("em", 12, "1.51%"), ("am", 8, "24.83%"),
+            ("emm", 8, "31.17%"), ("emma", 13, "18.77%"), ("emma", 26, "4.56%"),
+            ("emi", 11, "11.19%"), ("emil", 8, "31.57%"), ("emili", 26, "18.66%"),
+        ]:
+            with self.subTest(prefix=prefix, token=token):
+                row = predict(encode(prefix, self.alphabet), self.w)
+                self.assertEqual(f"{row[token]:.2%}", expected)
 
-    def test_scoring_and_decoding(self) -> None:
-        """Scoring follows Tom while greedy generation chooses Mia."""
+    def test_score_includes_stop(self) -> None:
         a, w = self.alphabet, self.w
-        chance = score(PROMPT, " Tom", a, w)
-        self.assertEqual(f"{chance:.6%}", "37.333032%")
-        text = generate(PROMPT, a, w)
-        self.assertEqual(text, PROMPT + " Mia stood.")
-        self.assertIn("44 <end>", self.out.getvalue())
-        # Supply only the space and T. Greedy decoding must finish the name.
-        self.assertEqual(generate(PROMPT + " T", a, w), PROMPT + " Tom stood.")
+        self.assertAlmostEqual(score("emma", a, w), 3.90528335779e-7, places=16)
+        self.assertEqual(score("", a, w), predict([26], w)[26])
+
+    def test_generation_and_fixed_weights(self) -> None:
+        a, w = self.alphabet, self.w
+        before = copy.deepcopy(w)
+        self.assertEqual(generate("em", a, w), "emili")
+        self.assertEqual(generate("emma", a, w), "emmani")
+        self.assertEqual(generate("", a, w, random.Random(42)), "maierl")
+        score("emma", a, w)
+        self.assertEqual(w, before)
 
     def test_limits_and_unknown_input(self) -> None:
-        """Exercise the context boundary, generation limit and unsupported characters."""
         a, w = self.alphabet, self.w
-        self.assertEqual(generate(PROMPT, a, w, 0), PROMPT)
-        self.assertEqual(generate(PROMPT, a, w, 1), PROMPT + " ")
-        self.assertEqual(generate(PROMPT, a, w, 2), PROMPT + " M")
-        full = "T" * len(w["position"])
-        self.assertEqual(generate(full, a, w, 8), generate(full, a, w, 1))
-        for prompt in ("", full + "T", "?"):
+        for invalid in ("m" * 16, "Emma", "em "):
             with self.assertRaises(ValueError):
-                generate(prompt, a, w)
-        with self.assertRaises(ValueError):
-            score(PROMPT, "", a, w)
-        with self.assertRaises(ValueError):
-            score(full, " T", a, w)
+                generate(invalid, a, w)
+            with self.assertRaises(ValueError):
+                score(invalid, a, w)
+        for ids in ([], [-1], [27]):
+            with self.assertRaises(ValueError):
+                forward(ids, w)
+        # At the last position a letter means cutoff, a boundary means stop.
+        for letter in a:
+            prefix = letter * 15
+            row = predict(encode(prefix, a), w)
+            winner = row.index(max(row))
+            expected = prefix if winner == 26 else prefix + a[winner] + "..."
+            self.assertEqual(generate(prefix, a, w), expected)
 
     def test_example(self) -> None:
-        """Keep the saved reader example in sync with the program."""
         main()
         expected = Path(__file__).with_name("example.txt").read_text(encoding="utf-8")
         self.assertEqual(self.out.getvalue(), expected)

@@ -4,8 +4,8 @@
   "num_heads": 1,
   "embedding_dim": 8,
   "hidden_dim": 16,
-  "context_length": 48,
-  "vocab_size": 20,
+  "context_length": 16,
+  "vocab_size": 27,
   "activation": "relu",
   "rms_norm_epsilon": 1e-05
 }

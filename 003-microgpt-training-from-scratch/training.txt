@@ -1,20 +1,54 @@
-1216 parameters in 9 matrices
-Epoch  0  mean loss 2.947077
-Initial period weight -0.021695868
-Row 32  ' '  p=0.05163331  loss=2.963588
-Row 33  'T'  p=0.04458239  loss=3.110416
-Row 41  '<end>'  p=0.05704533  loss=2.863909
-First story loss 2.959560
-Change -0.0001  first story loss 2.959560289494
-Change +0.0001  first story loss 2.959560458240
-Period gradient 0.000843723
-After step 1  period weight -0.041695631
-Row 32  ' '  p=0.06368499  loss=2.753806
-Row 33  'T'  p=0.04250751  loss=3.158074
-Row 41  '<end>'  p=0.07247436  loss=2.624522
-First story loss 2.740908
-Epoch  1  mean loss 2.373222
-Epoch 10  mean loss 0.278857
-Epoch 30  mean loss 0.058266
-120 updates
-Saved period weight -0.032330731
+32033 rows in names.txt, 29494 distinct names
+1072 parameters, 27 tokens, 16 positions
+1000 training rows, 1000 distinct training names
+Before step 1: emma
+  Input IDs  [26, 4, 12, 12, 0]
+  Target IDs [4, 12, 12, 0, 26]
+  <start>  -> e      p=0.03124973  loss=3.465745
+  e        -> m      p=0.03317216  loss=3.406044
+  em       -> m      p=0.03619627  loss=3.318799
+  emm      -> a      p=0.03512593  loss=3.348816
+  emma     -> <end>  p=0.02071325  loss=3.876982
+  Mean loss 3.483277092
+Held out (128 names), before: 3.361112
+First m embedding entry: 0.122694155
+  Position 2 contribution -0.307280990
+  Position 3 contribution -0.064586917
+  Gradient -0.371867907
+  Updated weight 0.142694154
+After step 1: emma
+  <start>  -> e      p=0.04672989  loss=3.063371
+  e        -> m      p=0.07475302  loss=2.593566
+  em       -> m      p=0.06288970  loss=2.766373
+  emm      -> a      p=0.05953469  loss=2.821196
+  emma     -> <end>  p=0.03265713  loss=3.421692
+  Mean loss 2.933239609
+Step   100  last 100 names, mean training loss 2.816581
+Step   200  last 100 names, mean training loss 2.645363
+Step   300  last 100 names, mean training loss 2.664579
+Step   400  last 100 names, mean training loss 2.517946
+Step   500  last 100 names, mean training loss 2.466470
+Step   600  last 100 names, mean training loss 2.554613
+Step   700  last 100 names, mean training loss 2.452236
+Step   800  last 100 names, mean training loss 2.406308
+Step   900  last 100 names, mean training loss 2.446990
+Step  1000  last 100 names, mean training loss 2.433776
+Held out (128 names), after: 2.499901
+Reloaded after step 1000: emma
+  <start>  -> e      p=0.04803465  loss=3.035833
+  e        -> m      p=0.07862089  loss=2.543118
+  em       -> m      p=0.01512104  loss=4.191668
+  emm      -> a      p=0.14996540  loss=1.897351
+  emma     -> <end>  p=0.04560235  loss=3.087796
+  Mean loss 2.951153061
+Samples from the reloaded model
+'maierl'
+'bhailaly'
+'dnsatoni'
+'iadtkto'
+'zently'
+'naiedeen'
+'jeggyr'
+'doel'
+'mintrea'
+'eeyuior'

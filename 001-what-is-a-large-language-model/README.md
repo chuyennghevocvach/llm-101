@@ -118,4 +118,4 @@ For a shorter answer, set `max_new_tokens` to `2` in the original request and ru
 
 ## Next lesson
 
-In [lesson 002](../002-microgpt-inference-from-scratch/README.md), the red kite story continues one character at a time. You can run the trained Transformer directly from that folder.
+In [lesson 002](../002-microgpt-inference-from-scratch/README.md), a small Transformer completes names one letter at a time. You can run the trained Transformer directly from that folder.

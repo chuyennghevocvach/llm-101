@@ -1,20 +1,74 @@
-"""Train the red kite MicroGPT from the four stories and trace the first update."""
+"""Train a character model on Karpathy's makemore names.txt."""
 
+import argparse
 import math
 import random
 from pathlib import Path
+from string import ascii_lowercase
 
 from microgpt import Value, Vector, Weights, forward, load_model, matrix_shapes, save_model
 
 HERE = Path(__file__).resolve().parent
 WIDTH = 8
-CONTEXT = 48
-EPOCHS = 30
+CONTEXT = 16
+BOUNDARY = len(ascii_lowercase)
+DEFAULT_STEPS = 1000
 
 
-def initialize(size: int, rng: random.Random) -> Weights:
-    """Draw in matrix order so that seed 42 reproduces the reference model."""
-    shapes = matrix_shapes(size, WIDTH, 2 * WIDTH, CONTEXT)
+def read_names(path: Path) -> list[str]:
+    """Keep the source order and frequency, including repeated spellings."""
+    names = path.read_text(encoding="utf-8").splitlines()
+    if not names:
+        raise ValueError("Expected one name per line.")
+    for line, name in enumerate(names, 1):
+        if not 1 <= len(name) < CONTEXT or any(c not in ascii_lowercase for c in name):
+            raise ValueError(f"Line {line}: expected 1 to {CONTEXT - 1} lowercase letters.")
+    return names
+
+
+def split_names(names: list[str], steps: int) -> tuple[list[str], list[str]]:
+    """Keep the first line for the walkthrough. Shuffle the rest once."""
+    if not 1 <= steps <= len(names):
+        raise ValueError(f"Choose between 1 and {len(names)} updates.")
+    rest = names[1:]
+    random.Random(42).shuffle(rest)
+    training = [names[0], *rest[:steps - 1]]
+    # Two rows can spell the same name. Hold out whole spellings so a
+    # second copy of a training name cannot count as an unseen example.
+    seen = set(training)
+    held_out = []
+    for name in rest[steps - 1:]:
+        if name not in seen:
+            held_out.append(name)
+            seen.add(name)
+            if len(held_out) == 128:
+                break
+    return training, held_out
+
+
+def tokens(name: str) -> list[int]:
+    """For emma, return [26, 4, 12, 12, 0, 26]."""
+    return [BOUNDARY, *(ascii_lowercase.index(c) for c in name), BOUNDARY]
+
+
+def name_loss(name: str, weights: Weights) -> Value:
+    """Return the mean negative log probability of the next tokens."""
+    ids = tokens(name)
+    # Shift the same list by one place to get the answers for emma.
+    # Input   ids[:-1]   26   4  12  12   0
+    # Target  ids[1:]     4  12  12   0  26
+    # Row 2 sees "em". Read column 12 for the second m, even if i wins.
+    rows = forward(ids[:-1], weights)
+    losses = [row[target].loss() for row, target in zip(rows, ids[1:], strict=True)]
+    # For emma the fifth penalty is for stopping. Dividing by five gives
+    # each prediction an equal share of this name's loss.
+    return sum(losses, Value(0)) * Value(1 / len(losses))
+
+
+def initialize() -> Weights:
+    """Start from the same random weights on each run."""
+    rng = random.Random(42)
+    shapes = matrix_shapes(BOUNDARY + 1, WIDTH, 2 * WIDTH, CONTEXT)
     return {
         name: [
             [Value(rng.gauss(0, 0.1)) for _ in range(columns)]
@@ -24,20 +78,8 @@ def initialize(size: int, rng: random.Random) -> Weights:
     }
 
 
-def story_loss(story: str, alphabet: str, weights: Weights) -> Value:
-    """Use the next character as the target at every position."""
-    ids = [alphabet.index(char) for char in story]
-    targets = ids[1:] + [len(alphabet)]
-    predictions = forward(ids, weights)
-    losses = [
-        row[target].loss()
-        for row, target in zip(predictions, targets, strict=True)
-    ]
-    return sum(losses, Value(0)) * Value(1 / len(ids))
-
-
 class Adam:
-    """Keep two running averages for each weight across stories and epochs."""
+    """Keep two running averages for each weight across names."""
 
     params: Vector
     first: list[float]
@@ -51,89 +93,123 @@ class Adam:
         self.step = 0
 
     def update(self) -> None:
-        """Apply one story's gradients, then clear them for the next story."""
+        """Apply one name's gradients, then clear them for the next name."""
         self.step += 1
         for i, param in enumerate(self.params):
             g = param.grad
+            # Opposite slopes can cancel in the first average. Squaring
+            # them in the second keeps a measure of their typical size.
             self.first[i] = 0.9 * self.first[i] + 0.1 * g
             self.second[i] = 0.99 * self.second[i] + 0.01 * g**2
+            # Both averages started at zero. On step 1, dividing by
+            # 1 - 0.9 and 1 - 0.99 recovers g and g**2, respectively.
             direction = self.first[i] / (1 - 0.9**self.step)
             magnitude = math.sqrt(self.second[i] / (1 - 0.99**self.step))
+            # For the first entry of m, g is about -0.372 on step 1.
+            # Subtracting a negative step raises the weight by about 0.02.
             param.data -= 0.02 * direction / (magnitude + 1e-8)
             param.grad = 0.0
 
 
-def report(epoch: int, stories: list[str], alphabet: str, weights: Weights) -> None:
-    """Evaluate all stories at the same weights, giving each story equal weight."""
-    losses = [story_loss(s, alphabet, weights).data for s in stories]
-    print(f"Epoch {epoch:2}  mean loss {sum(losses) / len(losses):.6f}")
+def trace(name: str, weights: Weights) -> None:
+    """Read the probabilities of the letters on the page, including the stop."""
+    ids = tokens(name)
+    rows = forward(ids[:-1], weights)
+    for i, (row, target) in enumerate(zip(rows, ids[1:], strict=True)):
+        symbol = ascii_lowercase[target] if target != BOUNDARY else "<end>"
+        p = row[target]
+        print(f"  {name[:i] or '<start>':8} -> {symbol:5}  p={p.data:.8f}  loss={p.loss().data:.6f}")
+    print(f"  Mean loss {name_loss(name, weights).data:.9f}")
 
 
-def trace(story: str, alphabet: str, weights: Weights) -> None:
-    """Show the next two targets after the first period and the stop decision."""
-    ids = [alphabet.index(c) for c in story]
-    rows = forward(ids, weights)
-    start = story.index(".")
-    targets = ids[1:] + [len(alphabet)]
-    for i in (start, start + 1, len(ids) - 1):
-        target = story[i + 1] if i + 1 < len(ids) else "<end>"
-        probability = rows[i][targets[i]]
-        print(
-            f"Row {i}  {target!r}  p={probability.data:.8f}  "
-            f"loss={probability.loss().data:.6f}"
-        )
-    print(f"First story loss {story_loss(story, alphabet, weights).data:.6f}")
+def sample(weights: Weights, rng: random.Random) -> str:
+    """Sample until the model selects the boundary, or mark a context cutoff."""
+    ids = [BOUNDARY]
+    for _ in range(CONTEXT):
+        row = forward(ids, weights)[-1]
+        choice = rng.choices(range(len(row)), weights=[p.data for p in row])[0]
+        if choice == BOUNDARY:
+            return "".join(ascii_lowercase[i] for i in ids[1:])
+        ids.append(choice)
+    return "".join(ascii_lowercase[i] for i in ids[1:]) + "..."
 
 
-def train(stories: list[str], alphabet: str) -> Weights:
-    """Initialize once, then visit every story in file order each epoch."""
-    weights = initialize(len(alphabet) + 1, random.Random(42))
+def train(training: list[str], held_out: list[str]) -> Weights:
+    """Make one update per name. Held-out names only measure progress."""
+    weights = initialize()
     adam = Adam(weights)
-    print(f"{len(adam.params)} parameters in {len(weights)} matrices")
-    report(0, stories, alphabet, weights)
-    period = None
-    if "." in stories[0][:-2]:
-        period = weights["token"][alphabet.index(".")][0]
-        print(f"Initial period weight {period.data:.9f}")
-        trace(stories[0], alphabet, weights)
-        # Estimate the slope independently, restoring the exact weight before training.
-        original = period.data
-        for change in (-0.0001, 0.0001):
-            period.data = original + change
-            nearby = story_loss(stories[0], alphabet, weights)
-            print(f"Change {change:+.4f}  first story loss {nearby.data:.12f}")
-        period.data = original
-
-    for epoch in range(1, EPOCHS + 1):
-        for story in stories:
-            loss = story_loss(story, alphabet, weights)
-            loss.backward()
-            if period is not None and adam.step == 0:
-                print(f"Period gradient {period.grad:.9f}")
-            adam.update()
-            if period is not None and adam.step == 1:
-                print(f"After step 1  period weight {period.data:.9f}")
-                trace(story, alphabet, weights)
-        if epoch in (1, 10, EPOCHS):
-            report(epoch, stories, alphabet, weights)
-    print(f"{adam.step} updates")
+    print(f"{len(adam.params)} parameters, {BOUNDARY + 1} tokens, {CONTEXT} positions")
+    print(f"{len(training)} training rows, {len(set(training))} distinct training names")
+    first = training[0]
+    ids = tokens(first)
+    print(f"Before step 1: {first}")
+    print(f"  Input IDs  {ids[:-1]}")
+    print(f"  Target IDs {ids[1:]}")
+    trace(first, weights)
+    if held_out:
+        before = sum(name_loss(n, weights).data for n in held_out) / len(held_out)
+        print(f"Held out ({len(held_out)} names), before: {before:.6f}")
+    # In emma, watch the first number of the embedding shared by both m's.
+    letter = first[1] if len(first) > 1 else first[0]
+    weight = weights["token"][ascii_lowercase.index(letter)][0]
+    total = 0.0
+    for step, name in enumerate(training, 1):
+        loss = name_loss(name, weights)
+        total += loss.data
+        # backward() fills .grad while the weights are still unchanged.
+        # Adam needs these slopes once and then resets them for the next name.
+        loss.backward()
+        if step == 1:
+            print(f"First {letter} embedding entry: {weight.data:.9f}")
+            # Each input is token + position. Both summands get the same
+            # slope here. Each position is unique, so its gradient isolates
+            # that occurrence's contribution to the shared token gradient.
+            for i, char in enumerate(name, 1):
+                if char == letter:
+                    print(f"  Position {i} contribution {weights['position'][i][0].grad:+.9f}")
+            print(f"  Gradient {weight.grad:+.9f}")
+        adam.update()
+        if step == 1:
+            print(f"  Updated weight {weight.data:.9f}")
+            print(f"After step 1: {first}")
+            trace(first, weights)
+        if step % 100 == 0 or step == len(training):
+            count = (step - 1) % 100 + 1
+            print(f"Step {step:5}  last {count} names, mean training loss {total / count:.6f}")
+            total = 0.0
+    if held_out:
+        after = sum(name_loss(n, weights).data for n in held_out) / len(held_out)
+        print(f"Held out ({len(held_out)} names), after: {after:.6f}")
     return weights
 
 
 def main() -> None:
-    """Read only the stories to train. Replace this lesson's checkpoint and reopen it."""
-    stories = (HERE / "stories.txt").read_text(encoding="utf-8").splitlines()
-    if not stories or any(not line or len(line) > CONTEXT for line in stories):
-        raise ValueError(f"Use one story of 1 to {CONTEXT} characters per line.")
-    alphabet = "".join(sorted(set("".join(stories))))
-    weights = train(stories, alphabet)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--steps", type=int, default=DEFAULT_STEPS,
+        help="Number of name rows to train on (default: 1000).",
+    )
+    args = parser.parse_args()
+    names = read_names(HERE / "names.txt")
+    print(f"{len(names)} rows in names.txt, {len(set(names))} distinct names")
+    try:
+        training, held_out = split_names(names, args.steps)
+    except ValueError as error:
+        parser.error(str(error))
+    weights = train(training, held_out)
     folder = HERE / "model"
-    save_model(folder, alphabet, weights)
-    saved_alphabet, saved_weights = load_model(folder)
-    if "." in saved_alphabet:
-        period_id = saved_alphabet.index(".")
-        value = saved_weights["token"][period_id][0].data
-        print(f"Saved period weight {value:.9f}")
+    save_model(folder, ascii_lowercase, weights)
+    _, saved = load_model(folder)
+    # Revisit the first name with the same checkpoint Chapter 002 can load.
+    # This is a read-only prediction, so it adds no training step.
+    print(f"Reloaded after step {len(training)}: {training[0]}")
+    trace(training[0], saved)
+
+    # Start a fresh stream for sampling. Reuse it across all ten names.
+    rng = random.Random(42)
+    print("Samples from the reloaded model")
+    for _ in range(10):
+        print(repr(sample(saved, rng)))
 
 
 if __name__ == "__main__":

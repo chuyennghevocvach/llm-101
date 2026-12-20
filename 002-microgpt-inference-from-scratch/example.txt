@@ -1,24 +1,35 @@
-Characters in prompt: 33
-Proposed continuation
-33 ' ' 98.834002%
-34 'T' 45.264547%
-35 'o' 95.368505%
-36 'm' 87.503159%
-Probability of ' Tom': 37.333032%
-After the space
-2 'M' 46.032881%
-3 'T' 45.264547%
-Greedy choices
-33 ' '
-34 'M'
-35 'i'
-36 'a'
-37 ' '
-38 's'
-39 't'
-40 'o'
-41 'o'
-42 'd'
-43 '.'
-44 <end>
-Greedy: The red kite was stuck in a tree. Mia stood.
+After em
+Input IDs [26, 4, 12] including the start marker
+Row 2 of the forward pass (three of 27 choices)
+  ID 12  m  1.512104%
+  ID  8  i  25.067043%
+  ID  0  a  16.694132%
+Greedy from em
+  em       -> i      p=0.25067043
+  emi      -> l      p=0.11191902
+  emil     -> i      p=0.31572109
+  emili    -> <end>  p=0.18660522
+  Result: emili
+Greedy from emma
+  emma     -> n      p=0.18774814
+  emman    -> i      p=0.23213116
+  emmani   -> <end>  p=0.41883684
+  Result: emmani
+Score emma including the stop token
+  <start>  -> e      p=0.04803465
+  e        -> m      p=0.07862089
+  em       -> m      p=0.01512104
+  emm      -> a      p=0.14996540
+  emma     -> <end>  p=0.04560235
+Probability of exactly emma: 0.000000390528
+Samples from the start marker (seed 42)
+'maierl'
+'bhailaly'
+'dnsatoni'
+'iadtkto'
+'zently'
+'naiedeen'
+'jeggyr'
+'doel'
+'mintrea'
+'eeyuior'

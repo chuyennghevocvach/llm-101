@@ -1,118 +1,106 @@
-"""Run the red kite example with the supplied model or a chapter 003 checkpoint."""
+"""Score emma and generate names with the checkpoint trained in Chapter 003."""
 
 import argparse
+import random
 from pathlib import Path
 
 from microgpt import Weights, forward, load_model
 
-# Look for model/ beside this script, even when you run it from another folder.
-# The examples below use this checkpoint and the exact prompt, ending at the period.
 MODEL_DIR = Path(__file__).resolve().with_name("model")
-PROMPT = "The red kite was stuck in a tree."
 
 
-def encode(text: str, alphabet: str) -> list[int]:
-    """Turn characters into IDs. For example, " T" becomes [0, 3]."""
-    # The tokenizer puts the characters in ID order. The alphabet starts with
-    # " .MT", so the period is 1 and the space before a name is 0.
-    return [alphabet.index(char) for char in text]
+def encode(prefix: str, alphabet: str) -> list[int]:
+    """Start each name with the boundary ID. For em, return [26, 4, 12]."""
+    return [len(alphabet), *(alphabet.index(char) for char in prefix)]
 
 
 def predict(ids: list[int], weights: Weights) -> list[float]:
-    """The last row predicts what comes after the whole input."""
-    # With PROMPT + " ", forward returns 34 rows of 20 probabilities each.
-    # Counting from zero, row 32 predicts what follows the period and row 33
-    # predicts what follows the space. Python selects the last row with [-1].
+    """The last row predicts what comes after the whole prefix."""
     return forward(ids, weights)[-1]
 
 
-def generate(prompt: str, alphabet: str, w: Weights, limit: int = 16) -> str:
-    """Append the most likely character until we reach the end or a limit."""
-    ids = encode(prompt, alphabet)
-
-    # The model has 48 position rows and 19 printable characters (IDs 0-18).
-    # The extra output, ID 19, tells us to stop.
-    context = len(w["position"])
-    end = len(alphabet)
-    if not 1 <= len(ids) <= context or limit < 0:
-        raise ValueError("Check the prompt length and prediction limit.")
-
-    # The default budget is 16 predictions. The first one gives us a space.
-    for _ in range(limit):
-        # With 48 inputs we can still predict a 49th character. We cannot
-        # feed all 49 back into the model for another prediction.
-        if len(ids) > context:
-            break
-
-        row = predict(ids, w)
-        # Greedy decoding takes the largest probability on each step.
-        # After "tree. ", max(row) is about 0.4603 and its index is 2 (M).
-        winner = row.index(max(row))
-        if winner == end:
-            # After "Mia stood." the text has 44 characters. Leave <end> out.
-            print(len(ids), "<end>")
-            break
-
-        # repr makes the first choice visible as 33 ' ' in the trace.
-        print(len(ids), repr(alphabet[winner]))
-        # Appending M changes the next input to "...tree. M". Now i gets 98.13%.
-        ids.append(winner)
-    return "".join(alphabet[i] for i in ids)
-
-
-def score(prompt: str, suffix: str, alphabet: str, w: Weights) -> float:
-    """Multiply the probabilities of the requested characters, including spaces."""
-    if not prompt or not suffix:
-        raise ValueError("Use a nonempty prompt and suffix.")
-    ids = encode(prompt, alphabet)
+def score(name: str, alphabet: str, weights: Weights) -> float:
+    """Read the probability of each supplied letter and the final stop."""
+    ids = encode(name, alphabet)
+    # emma gives inputs [26, 4, 12, 12, 0] and targets [4, 12, 12, 0, 26].
+    # Without the final 26 we would also count longer names like emmani.
+    targets = ids[1:] + [len(alphabet)]
+    # Each row sees only its own input and earlier inputs, so one pass
+    # gives the same answers as asking separately about e, em, emm, ...
+    rows = forward(ids, weights)
     probability = 1.0
-    # For " Tom" we ask four questions, each with a longer input.
-    # The first is "How likely is a space after the period?"
-    for char in suffix:
-        target = alphabet.index(char)
-        chance = predict(ids, w)[target]
-        print(len(ids), repr(char), f"{chance:.6%}")
-
-        # After two steps, the probability of " T" is approximately
-        # 0.988340 (space) * 0.452645 (T given the space) = 0.4474, or 44.74%.
-        # Only the printed values are rounded.
-        probability *= chance
-
-        # M scored higher (46.03%), but we are measuring " Tom". We append
-        # T (45.26%) so the next step asks about o after "...tree. T".
-        ids.append(target)
-
-    # Including the chances of o and m gives 37.333032% for all four characters.
+    for position, (row, target) in enumerate(zip(rows, targets, strict=True)):
+        prefix = name[:position] or "<start>"
+        answer = name[position] if position < len(name) else "<end>"
+        # At row 2, scoring emma follows m even though i is more likely.
+        probability *= row[target]
+        print(f"  {prefix:8} -> {answer:5}  p={row[target]:.8f}")
     return probability
 
 
+def generate(
+    prefix: str,
+    alphabet: str,
+    weights: Weights,
+    rng: random.Random | None = None,
+    *,
+    trace: bool = False,
+) -> str:
+    """Complete a prefix, optionally printing the probability of each choice.
+
+    Default to greedy decoding. Supply an RNG to draw from the distribution.
+    """
+    ids = encode(prefix, alphabet)
+    context = len(weights["position"])
+    if len(ids) > context:
+        raise ValueError(f"Use at most {context - 1} letters after the start marker.")
+
+    while len(ids) <= context:
+        row = predict(ids, weights)
+        if rng is None:
+            choice = row.index(max(row))
+        else:
+            choice = rng.choices(range(len(row)), weights=row)[0]
+        if trace:
+            answer = "<end>" if choice == len(alphabet) else alphabet[choice]
+            print(f"  {prefix or '<start>':8} -> {answer:5}  p={row[choice]:.8f}")
+        if choice == len(alphabet):
+            return prefix
+        ids.append(choice)
+        prefix += alphabet[choice]
+    # We used the last input position without drawing the end marker.
+    return prefix + "..."
+
+
 def main(folder: Path = MODEL_DIR) -> None:
-    # config.json gives the dimensions, tokenizer.json assigns the IDs,
-    # and weights.json holds the nine matrices learned during training.
     alphabet, weights = load_model(folder)
-    print("Characters in prompt:", len(PROMPT))
+    print("After em")
+    ids = encode("em", alphabet)
+    print(f"Input IDs {ids} including the start marker")
+    row = predict(ids, weights)
+    print(f"Row {len(ids) - 1} of the forward pass (three of {len(row)} choices)")
+    for letter in "mia":
+        token = alphabet.index(letter)
+        print(f"  ID {token:2}  {letter}  {row[token]:.6%}")
 
-    print("Proposed continuation")
-    chance = score(PROMPT, " Tom", alphabet, weights)
-    print(f"Probability of ' Tom': {chance:.6%}")
+    for prefix in ("em", "emma"):
+        print(f"Greedy from {prefix}")
+        result = generate(prefix, alphabet, weights, trace=True)
+        print(f"  Result: {result}")
 
-    # Compare both initials using the same 34 characters of context.
-    # The first column now shows character IDs (2 for M and 3 for T).
-    print("After the space")
-    row = predict(encode(PROMPT + " ", alphabet), weights)
-    for char in "MT":
-        i = alphabet.index(char)
-        print(i, repr(char), f"{row[i]:.6%}")
+    print("Score emma including the stop token")
+    probability = score("emma", alphabet, weights)
+    print(f"Probability of exactly emma: {probability:.12f}")
 
-    # Start again at the period. This time the model chooses every character.
-    print("Greedy choices")
-    story = generate(PROMPT, alphabet, weights)
-    print("Greedy:", story)
+    print("Samples from the start marker (seed 42)")
+    # Chapter 003 starts with the same seed. Resetting it inside the loop
+    # would repeat the first draw sequence for every name.
+    rng = random.Random(42)
+    for _ in range(10):
+        print(repr(generate("", alphabet, weights, rng)))
 
 
 if __name__ == "__main__":
-    # From this folder, omit the argument to use the supplied model, or run
-    # python3.12 inference.py ../003-microgpt-training-from-scratch/model
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", nargs="?", type=Path, default=MODEL_DIR)
     main(parser.parse_args().model)
