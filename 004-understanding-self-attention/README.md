@@ -40,11 +40,11 @@ In `lesson_layer`, head 2 negates the query. Both heads use the same keys and va
 
 ## Find the middle row
 
-Follow `CausalSelfAttention.forward` for `cat`.
+Follow `CausalSelfAttention.forward` for `cat`. Section 5.3 of the Vietnamese article shows the calculation in one block. Here `attention_weights(q, k)` handles everything from the scores through softmax so we can check the shares before `forward` multiplies them by `v`. The article creates the mask on `x.device`. Inside the method we use `q.device` because we already have the query. Both tensors are on the same device.
 
 1. `project` turns the input of shape `[1, 3, 4]` into `[1, 3, 12]`. Splitting the last dimension in three gives Q, K and V. Reshape each one into `[1, 3, 2, 2]` and swap the token and head dimensions. The order is now batch, head, position, component.
-2. `q @ k.transpose(-2, -1)` gives each head a 3 × 3 score table. Entry `[0, 0, 1, 0]` compares the query at `a` with the key at `c`. Its unscaled score is 2. Divide by the square root of the head width, 2.
-3. `tril()` keeps the diagonal and the entries below it. The row at `a` is `[True, True, False]`. The tilde flips that row so `masked_fill` replaces only the last score with negative infinity. Softmax runs across the source letters.
+2. In `attention_weights`, `q @ k.transpose(-2, -1)` gives each head a 3 × 3 score table. Entry `[0, 0, 1, 0]` compares the query at `a` with the key at `c`. Its unscaled score is 2. Each key has two components, so divide the scores by √2.
+3. `tril()` keeps the diagonal and the entries below it. Row 1 at `a` is `[True, True, False]`. The tilde flips that row so `masked_fill` replaces only the last score with negative infinity. Softmax runs across the source letters. The script checks that head 1 gives `c` and `a` about 80.443% and 19.557%, head 2 reverses those shares, and both give `t` exactly zero.
 4. `weights @ v` gives the first head’s result at `z[0, 0, 1]`. The last transpose and reshape place the two heads side by side. The output matrix is the identity so you can read both pairs directly.
 
 ## Optional C++ comparison

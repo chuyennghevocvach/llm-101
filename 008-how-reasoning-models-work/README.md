@@ -7,50 +7,60 @@ Start with [Sam’s four answers](apples.json). Sam gives away two of his five a
 From this folder, use Python 3.12. The first exercise uses only the standard library.
 
 ```sh
-python3 apples.py
+python3.12 -B apples.py
 ```
 
-Compare the output with [scores.txt](scores.txt). The first grader checks the last word. The second checks the full text, including the order and the word “then”. “Two then four” gets a point from the first and zero from the second. The advantage column uses the second grader’s scores. For a group of identical scores, the example returns zero advantages.
+Compare the output with [scores.txt](scores.txt). For `two then four`, the last word earns a point. Checking the whole reply gives zero because Sam had three apples after the first move. The program takes the counts from the numeric fields in [apples.json](apples.json).
 
-Try changing the second answer to `three then four` in a copy of the JSON file. With two correct answers in four, the mean becomes 0.5 and the advantages become +1, +1, −1, −1. If you edit the numbers, keep the story and numeric fields in sync. The program uses the numbers directly, not a parser for English.
+The strict rewards are 1, 0, 0 and 0. Subtract the mean (0.25) and divide by the population standard deviation (about 0.433). The first reply gets **+1.73** and each other reply gets **−0.58**. Identical rewards give zero advantages. Try `advantages([1, 1, 0, 0])` from [apples.py](apples.py) to see the last-word grader give the second reply +1 instead.
 
-The last lines show prefixes of known text. Spaces count. This exercise calculates rewards and advantages without sampling a model or implementing a GRPO optimizer.
+That’s as far as the program goes with Group Relative Policy Optimization (GRPO). The article’s clipping and weight update are worked examples. The last four lines slice the known answer at different character limits, including both spaces.
 
-## 2. Prepare the supervised training copy
+## 2. Check the practice sheet without training
 
-[practice.json](practice.json) contains four illustrative practice pairs. The first is a shorter version of Sam’s story. Each prompt ends in a space. Including the answer and shifting by one, the longest training input fits the 64 positions in lesson 005’s default configuration. [fine_tune.py](fine_tune.py) is an optional PyTorch helper for an existing character model. This folder does not include a story checkpoint, a substitute vocabulary or any measured TinyGPT scores.
+[practice.json](practice.json) contains four demonstrations. The first prompt uses 45 characters. The answer `three then four` adds 15. Shifting by one gives 59 positions. At position 44 the final prompt space predicts `t`. The two one-word answers in this file are `four` and `five`, with no trailing space.
 
-Use the [model and evaluation setup from lesson 005](../005-building-and-training-a-gpt-with-pytorch/README.md) and its [frozen baseline](../005-building-and-training-a-gpt-with-pytorch/baseline/response.json). Before training, check for paraphrases of the held-out questions and reserve them for evaluation. The helper can detect duplicate prompt strings after trimming and case folding. It cannot detect a paraphrase or a mismatch in a prompt template. Check the requested answer format and any end marker against the original task. These short examples use no extra stop token.
+For Section 7, [balanced_practice()](fine_tune.py) builds a separate list in memory. Each of four answers appears eight times across two starting counts, two name pairs and both sentence patterns. In `"two "` the final space is a fourth target. The longest example needs 56 positions.
 
-The helper expects a PyTorch module that takes a batch of character IDs and returns a tensor of scores with shape `[batch, time, vocabulary]`. This matches [TinyGPT from lesson 005](../005-building-and-training-a-gpt-with-pytorch/tiny_gpt.py). Pass the original character-to-ID dictionary and the model’s actual context length. A missing character or an overlong example stops preparation. Keep the vocabulary unchanged.
-
-In the Python session that loaded the original model, use the existing objects in place of the names below.
+With Python 3.12 and PyTorch available, run this check from the Chapter 008 folder. Keep [Chapter 005](../005-building-and-training-a-gpt-with-pytorch/README.md) alongside it. The list in `vocabulary.json` is already in ID order. Changing that order would assign the learned weights to the wrong characters.
 
 ```python
 import json
 from pathlib import Path
 
-from fine_tune import fine_tune_copy
+from fine_tune import balanced_practice, training_pair
 
-practice = json.loads(Path("practice.json").read_text(encoding="utf-8"))
-candidate = fine_tune_copy(
-    baseline, vocabulary, practice, set(held_out_prompts), baseline.block_size
-)
+folder = Path("../005-building-and-training-a-gpt-with-pytorch/baseline")
+alphabet = json.loads((folder / "vocabulary.json").read_text(encoding="utf-8"))
+demo = json.loads(Path("practice.json").read_text(encoding="utf-8"))[0]
+inputs, targets = training_pair(demo, alphabet, 64)
+print(len(inputs), alphabet[inputs[44]], alphabet[targets[44]], sep="|")  # 59| |t
+
+pairs = [training_pair(row, alphabet, 64) for row in balanced_practice()]
+print(len(pairs), max(len(inputs) for inputs, _ in pairs))  # 32 56
 ```
 
-The helper makes an independent copy and takes one optimizer step per example, using AdamW with a learning rate of 0.0001. Those settings are illustrative. At the last character of the prompt, the next target is the first character of the answer. All earlier targets are ignored. The copy returns in evaluation mode. No files are written.
+## 3. Compare the original with a trained copy
 
-## 3. Compare answers in pairs
+From the same folder, run the following command. It **trains only a copy** in memory and prints the comparison. It writes no checkpoint. Use the trusted [Chapter 005 baseline](../005-building-and-training-a-gpt-with-pytorch/baseline) included in this checkout. You don’t need to rerun Chapter 005 training.
 
-Keep the frozen model and its saved answers. Use lesson 005’s original evaluation routine on the copy, with exactly the same held-out variants, prompts, decoding settings, random seeds where applicable, output limit and scoring rule. Save the raw answer and stop reason beside each score. Review the cases that changed in both directions, including any failed generations.
+```sh
+python3.12 -B compare.py
+```
 
-For the separate budget comparison, hold the checkpoint fixed, change only the maximum number of generated characters and record time, cutoffs and accuracy. The two-count grader above is specific to Sam’s exercise. It must not replace the original scorer.
+1. [compare.py](compare.py) loads the step 950 checkpoint on one CPU thread with `weights_only=True`. It checks the 64-character context and the exact order of all 36 characters. It regenerates the [eight held-out replies](../005-building-and-training-a-gpt-with-pytorch/baseline/response.json) and checks each raw reply and score against the saved **0/8** baseline before training.
+2. With seed 42, [fine_tune_copy](fine_tune.py) makes an independent copy and takes one AdamW step per row at a learning rate of 0.0001. That’s 32 updates in the order returned by `balanced_practice()`, with no shuffling or early stopping. The program checks every original tensor against the checkpoint. The four demonstrations in `practice.json` stay out of this run.
+3. Both models get the same [prompts](../005-building-and-training-a-gpt-with-pytorch/request.json), down to the final space. [Chapter 005’s generator and scorer](../005-building-and-training-a-gpt-with-pytorch/inference.py) pick the most likely character eight times and check the first word. Quotes make the space at the end of `'can the '` visible.
+
+Read the two columns separately. **number** counts a first word from *zero* through *nine* followed by a space, comma or period within the eight characters. **correct** requires the expected word with the same boundary. Both ignore case. For a target of *two*, `two appl` earns both points, `three ap` earns only the format point and `twoapple` earns neither. Only **correct** counts toward the Chapter 005 score.
+
+The output describes your local run. Different PyTorch versions or hardware can change a prediction. If the original replies differ, the script stops before training. Eight questions where everyone gives away one apple cannot establish general subtraction ability. Keep these questions and their paraphrases out of training and model selection. The overlap check ignores case and surrounding whitespace, so review paraphrases separately. Test different output budgets in a separate experiment. For a study, retain the practice order, settings, software versions, both models and the raw replies, including any failures or cutoffs. This exercise discards the copy when it exits.
 
 ## Tiếng Việt
 
-Chạy `python3 apples.py` trong thư mục này rồi đối chiếu với [bảng điểm](scores.txt). Bốn câu trả lời trong [apples.json](apples.json) là ví dụ viết tay. Cột đầu chỉ chấm chữ cuối, cột kế chấm cả câu. Cột advantage tính theo cách chấm thứ hai. Phần cuối cắt câu mẫu theo số ký tự cho phép, kể cả khoảng trắng.
+Trong thư mục bài 008, chạy `python3.12 -B apples.py` rồi đối chiếu với [bảng điểm](scores.txt). Bốn câu trả lời trong [apples.json](apples.json) là ví dụ viết tay. Cột đầu chỉ chấm chữ cuối, cột kế chấm cả câu. Cột advantage tính theo cách chấm thứ hai. Phần cuối cắt câu mẫu theo số ký tự cho phép, kể cả khoảng trắng.
 
-Phần PyTorch cần mô hình, bảng ký tự và bộ đề gốc của bài 005. Kiểm tra các câu trong [practice.json](practice.json) trước khi dùng, kể cả các câu trùng ý với đề kiểm tra. Hàm `fine_tune_copy` chỉ cập nhật bản sao. Giữ nguyên cách chấm của bài 005 khi so sánh hai bản. Thử thay đổi giới hạn token trong một thí nghiệm riêng.
+Nếu đã có PyTorch và thư mục bài 005 nằm cạnh bài 008, chạy `python3.12 -B compare.py`. Chương trình kiểm tra lại tám câu trả lời của bản gốc ở bước 950, rồi cho bản sao học 32 câu riêng, mỗi câu một lần. Bốn ví dụ trong [practice.json](practice.json) chỉ dùng để minh họa cách tính loss. Cột `number` cho biết câu trả lời có mở đầu bằng một trong mười chữ từ *zero* tới *nine* hay không. Cột `correct` mới là điểm theo cách chấm của bài 005. Chương trình in từng cặp câu trả lời rồi bỏ bản sao khi chạy xong.
 
 ---
 

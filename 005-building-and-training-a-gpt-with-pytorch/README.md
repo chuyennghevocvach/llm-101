@@ -6,7 +6,34 @@ You know how the sentence ends. Our character model has read 16 short stories, i
 
 ## Build TinyGPT
 
-Start with [the architecture and prefix checks](prefix-check.md). Run `python3.12 check_gpt.py` to compare the scores before and after changing the answer. Both this six-ID demonstration and the story trainer import [the same model](tiny_gpt.py). The story run starts fresh with 36 characters.
+From this folder, start `python3.12` with PyTorch installed. Try the first prediction in Section 2.1 before loading any trained weights.
+
+```python
+import torch
+from tiny_gpt import TinyGPT
+
+torch.set_num_threads(1)
+torch.manual_seed(42)
+model = TinyGPT(
+    vocab_size=36, block_size=64
+).eval()
+
+tokens = torch.tensor([[10, 26, 24]])
+scores = model(tokens)
+p = scores[0, -1].softmax(dim=-1)
+
+print(scores.shape)
+print(f"{p[0].item():.4%}")
+```
+
+```text
+torch.Size([1, 3, 36])
+4.9121%
+```
+
+One passage, three letters, 36 scores per letter. The last row predicts what follows `Tom`. Column 0 gives the probability of a space after softmax. Compare it with `0.0491210` in the first row of [the training log](baseline/loss.csv).
+
+Exit Python and run `python3.12 check_gpt.py` for the [separate causal mask check](prefix-check.md). It uses [the same architecture](tiny_gpt.py) with seed 7 and six IDs. Here `Tom` takes one ID and a period has ID 0.
 
 ## Try the frozen model
 
@@ -52,7 +79,7 @@ The bundled TinyGPT model has two Transformer blocks, four attention heads per b
 
 At step zero and every 50 updates, the program logs average cross-entropy in nats per prediction across all windows of each split. Overlapping windows can score the same character at different context lengths. The last column separately tracks the probability of the fourth character given the first three in the first story. Here that is the space after `Tom`. This column never chooses the checkpoint.
 
-The earliest lowest validation loss was 2.0872486 at step 950. The checkpoint includes weights, step, alphabet and context length. It does not include optimizer state for resuming training. Different systems can give different results. Use the supplied checkpoint for the comparison in Lesson 008.
+Validation loss reached its minimum of 2.0872486 at step 950. The checkpoint includes weights, step, alphabet and context length. It does not include optimizer state for resuming training. Different systems can give different results. Use the supplied checkpoint for the comparison in Lesson 008.
 
 ## 3. Read the answers
 
@@ -60,13 +87,15 @@ The earliest lowest validation loss was 2.0872486 at step 950. The checkpoint in
 
 The eight arithmetic prompts form a 2 × 2 × 2 set. Change the names, the starting count or the sentence construction. Keep the trailing space in each prompt. All questions fit in 64 characters even with the eight new characters. The script supplies only the prompt to the model. It uses the expected word after generation.
 
-Award one point if the answer starts with the exact expected English number word, ignoring case, immediately followed by a space, comma or period within the eight characters. Otherwise award zero. For `two`, `Two appl` earns a point and `twenty, ` earns none. The total is out of eight. The rule checks the first word only. It cannot tell us how the model arrived at that word.
+Award one point if the answer starts with the exact expected English number word, ignoring case, immediately followed by a space, comma or period within the eight characters. Otherwise award zero. Always answering `two appl` would earn 4/8. Answering only `two` would earn 0/8 because the grader never sees the separator. The rule checks the first word only. It cannot tell us how the model arrived at that word.
+
+Run `python3.12 -B -m unittest test_score` from this folder to check both replies against all eight answer keys in [request.json](request.json). The test also checks which characters can end the first word.
 
 ## 4. Preserve the comparison
 
 Keep [the request](request.json), this scorer, the original stories and the entire `baseline/` unchanged. The saved response contains the raw eight-character answers, including trailing spaces, and the score for every question. The original model scored **0/8**. None of its answers began with a number word.
 
-In [lesson 008](../008-how-reasoning-models-work/README.md), train a separate copy only. Keep these eight questions and their answers out of training and model selection. Use the original vocabulary, prompts, greedy decoding, limits and scoring rule. Put the copy’s `model.pt` and matching `vocabulary.json` in another folder and pass its path to `inference.py`. Compare each answer with the saved baseline before comparing totals. Use separate questions for tuning and fresh tests for broader claims.
+The proposed comparison in [Chapter 008](../008-how-reasoning-models-work/README.md) trains a separate copy of the step-950 model. Keep these eight questions and their answers out of training and model selection. Use the original vocabulary, prompts, greedy decoding, limits and scoring rule. Put the copy’s `model.pt` and matching `vocabulary.json` in another folder and pass its path to `inference.py`. Compare each answer with the saved baseline before comparing totals. Use separate questions for tuning and fresh tests for broader claims.
 
 ---
 

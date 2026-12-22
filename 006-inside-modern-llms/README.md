@@ -1,12 +1,23 @@
 # 006 — Inside Modern LLMs
 
-Begin with [tokens and embeddings](tokenization/README.md) to see how the tokenizer counts positions. You can inspect the [recorded output](tokenization/smollm2.txt) offline.
+Begin with [tokens and embeddings](tokenization/README.md). In the [recorded output](tokenization/smollm2.txt), compare `"ba ba"` with `" ba ba"`. The first ID changes from 8094 to 25594. Both strings still take two positions. You can check this offline alongside section 2.2 in English or section 1.1 in Vietnamese.
+
+## Check the two hand calculations
+
+From this directory, run the examples in the docstrings for sections 2.1 and 4.2 of the English edition. They need only the Python standard library.
+
+```sh
+python3 -B -m doctest -v tokenization/paper.py cache_size.py
+```
+
+- In section 2.1, [paper.py](tokenization/paper.py) learns the pair `ba` from three lines. For the 68-character story we choose `"e "` by hand. Four matches leave 64 pieces. The [SmolLM2 run](tokenization/smollm2.txt) uses only the 33-character opening of that story and gets nine tokens.
+- Section 4.2 keeps four query heads of width 16. With four, two or one key/value heads, the cache holds 128, 64 or 32 numbers per token per block. The query numbers only enter the current calculation.
 
 ## How much memory does the story need?
 
-The calculator reproduces section 7 with integer arithmetic. It uses Python 3.12 and the standard library. It doesn’t download a model or measure memory on your machine.
+The [calculator](cache_size.py) reproduces section 7 of the Vietnamese edition. In the English edition, it’s an optional extension to the attention example in section 4. It estimates cache storage across all blocks using integer arithmetic, Python 3.12 and the standard library. It doesn’t download a model or measure memory on your machine.
 
-From this directory, run the [calculator](cache_size.py) with the article’s defaults.
+Run it from this directory to use the calculator’s own defaults of one sequence of 4,096 tokens and two bytes per stored number.
 
 ```sh
 python3 cache_size.py

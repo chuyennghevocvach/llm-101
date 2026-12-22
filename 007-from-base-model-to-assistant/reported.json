@@ -1,0 +1,14 @@
+{
+  "source": "2026-12-10 text evaluation, SmolLM2-135M-Instruct Q8_0, two threads",
+  "evidence": "Aggregate counts only. The individual predictions are unavailable.",
+  "requests": 30,
+  "counts": {
+    "valid": 30,
+    "intent": 17,
+    "exact": 15,
+    "supported_intent": 7,
+    "supported_arguments": 5,
+    "clarify": 0,
+    "unsupported": 10
+  }
+}
